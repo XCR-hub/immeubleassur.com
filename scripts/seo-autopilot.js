@@ -5,7 +5,8 @@ import { dirname, extname, join, relative } from "node:path";
 import { loadDefaultEnvFiles } from "./local-env.js";
 import { googleSeoCollectionStatus } from "./runtime-seo-reports.js";
 import { selectUrlInspectionTargets } from "./google-inspection-targets.js";
-import { URL_INSPECTION_STRATEGY } from "./live-connector-report-versions.js";
+import { URL_INSPECTION_STRATEGY, URL_INSPECTION_REPORT_VERSION } from "./live-connector-report-versions.js";
+import { summarizeInspection, inspectionNeedsAction, inspectLivePage, inspectionRecoveryAction, safeInspectionResultLink } from "./google-indexation-recovery.js";
 
 loadDefaultEnvFiles();
 
@@ -161,31 +162,6 @@ function urlInspectionTargets(rows = []) {
     limit: process.env.GOOGLE_URL_INSPECTION_LIMIT || 8 });
 }
 
-function summarizeInspection(url, data, status, ok) {
-  const index = data?.inspectionResult?.indexStatusResult || {};
-  return {
-    url,
-    ok: Boolean(ok),
-    status,
-    verdict: index.verdict || "",
-    coverage_state: index.coverageState || "",
-    indexing_state: index.indexingState || "",
-    robots_txt_state: index.robotsTxtState || "",
-    page_fetch_state: index.pageFetchState || "",
-    user_canonical: index.userCanonical || "",
-    google_canonical: index.googleCanonical || "",
-    last_crawl_time: index.lastCrawlTime || ""
-  };
-}
-
-function inspectionNeedsAction(row) {
-  if (!row?.ok) return true;
-  const verdict = String(row.verdict || "").toUpperCase();
-  const coverage = String(row.coverage_state || "").toLowerCase();
-  const robots = String(row.robots_txt_state || "").toUpperCase();
-  const fetchState = String(row.page_fetch_state || "").toUpperCase();
-  return (verdict && verdict !== "PASS") || /not|excluded|blocked|error|duplicate|redirect/i.test(coverage) || robots.includes("DISALLOW") || fetchState.includes("ERROR");
-}
 function opportunityScore(row) {
   const impressions = Number(row.impressions || 0);
   const clicks = Number(row.clicks || 0);
@@ -260,8 +236,12 @@ async function fetchGscData() {
       }
       inspections.push({ ...summarizeInspection(inspectionUrl, data, inspect.status, inspect.ok), error: data?.error || "" });
     }
+    await Promise.all(inspections.filter(row => row.ok && inspectionNeedsAction(row)).map(async row => {
+      row.live_page = await inspectLivePage(row.url, { site: SITE });
+    }));
     result.url_inspections = {
       selection_strategy: URL_INSPECTION_STRATEGY,
+      report_version: URL_INSPECTION_REPORT_VERSION,
       checked: inspections.length,
       needs_action: inspections.filter(inspectionNeedsAction).length,
       rows: inspections
@@ -600,12 +580,8 @@ function buildGoogleFeedbackLoop({ gsc, pagespeed, searchIntelligence, contentQu
   }
   const inspectionRows = Array.isArray(gsc?.url_inspections?.rows) ? gsc.url_inspections.rows : [];
   for (const row of inspectionRows.filter(inspectionNeedsAction).slice(0, 8)) {
-    actions.push({
-      priority: row.ok ? "high" : "fix",
-      source: "url-inspection",
-      url: row.url,
-      action: `Verifier indexation Google: verdict ${row.verdict || "inconnu"}, couverture ${row.coverage_state || "non renseignee"}, robots ${row.robots_txt_state || "non renseigne"}, fetch ${row.page_fetch_state || row.status || "non renseigne"}.`
-    });
+    const action = inspectionRecoveryAction(row);
+    if (action) actions.push(action);
   }
 
   if (gsc?.sitemap_submission && !gsc.sitemap_submission.ok) {
@@ -690,6 +666,8 @@ function buildGoogleApiHealth({ gsc, pagespeed, searchIntelligence }) {
     search_console_opportunities: Array.isArray(gsc?.opportunities) ? gsc.opportunities.length : 0,
     query_clusters: Array.isArray(gsc?.query_clusters) ? gsc.query_clusters.length : 0,
     url_inspection_checked: Number(gsc?.url_inspections?.checked || inspections.length || 0),
+    url_inspection_report_version: gsc?.url_inspections?.report_version || '',
+    url_inspection_live_checked: inspections.filter(row => Number.isInteger(row.live_page?.http_status)).length,
     url_inspection_needs_action: Number(gsc?.url_inspections?.needs_action || inspections.filter(inspectionNeedsAction).length || 0),
     sitemap_submitted: Boolean(gsc?.sitemap_submission?.ok || gsc?.sitemap_status?.status === "submitted"),
     sitemap_status: Number(gsc?.sitemap_submission?.status || 0),
@@ -708,6 +686,18 @@ function buildGoogleApiHealth({ gsc, pagespeed, searchIntelligence }) {
     status: gsc?.error || slowPages.length || inspections.filter(inspectionNeedsAction).length || (searchIntelligence?.serp_enabled && searchErrors) ? "action-required" : "monitoring"
   };
 }
+function buildIndexationMarkdown(report) {
+  const actions = report.google_feedback_loop?.actions?.filter(row => row.source === 'url-inspection') || [];
+  if (!actions.length) return '';
+  const text = value => String(value || '').replace(/[<>\r\n]/g, ' ');
+  const rows = actions.map(action => {
+    const row = report.gsc?.url_inspections?.rows?.find(item => item.url === action.url) || {};
+    const link = safeInspectionResultLink(row.inspection_result_link);
+    return `- ${text(action.url)}\n  - Dernière exploration connue par Google : ${text(row.last_crawl_time) || 'non communiquée'}.\n  - Contrôle HTTP actuel : ${row.live_page?.http_status || 'non disponible'} (${text(row.live_page?.checked_at) || 'non contrôlé'}).\n  - ${text(action.action)}${link ? `\n  - [Ouvrir l’inspection Search Console](<${link}>)` : ''}`;
+  });
+  return `\n\n## Indexation Google : actions prioritaires\n\nLes contrôles HTTP ne constituent pas une nouvelle exploration par Google.\n\n${rows.join('\n')}`;
+}
+
 function buildMarkdown(report) {
   const topIssues = report.opportunities.slice(0, 12).map((item, index) => `${index + 1}. ${item.type} - ${item.url || item.page || "global"} - score ${item.score || item.page_score || 0}: ${item.recommendation}`).join("\n");
   return `# SEO Autopilot ImmeubleAssur\n\nGenerated: ${report.generated_at}\n\n- Pages checked: ${report.pages_checked}\n- Average score: ${report.average_score}\n- Opportunities: ${report.opportunities.length}\n- GSC configured: ${Boolean(report.gsc?.configured)}\n- PageSpeed checked: ${report.pagespeed?.checked || 0}\n- Auto-fixes applied: ${report.auto_fix?.fixes_applied || 0}\n- Pages expanded: ${report.opportunity_expansion?.pages_expanded || 0}\n- Content quality: ${report.content_quality?.status || "unknown"} (${report.content_quality?.warning_count || 0} warnings)\n- Intent differentiation: ${report.intent_differentiation?.conflicts_addressed || 0} conflicts addressed\n- Angle differentiation: ${report.angle_differentiation?.pages_targeted || 0} pages, ${report.angle_differentiation?.noindex_pages || 0} noindex\n- Internal link equity: ${report.internal_link_equity?.active_internal_links || report.internal_link_equity?.links_added || 0} links on ${report.internal_link_equity?.pages_with_active_blocks || report.internal_link_equity?.pages_targeted || 0} pages\n- Cluster conversion bridges: ${report.cluster_conversion_bridge?.active_bridges || 0} active on ${report.cluster_conversion_bridge?.pages_targeted || 0} targeted pages
@@ -764,7 +754,7 @@ async function run() {
   mkdirSync(dirname(SEO_AUTOPILOT_MARKDOWN), { recursive: true });
   mkdirSync(dirname(SEO_AUTOPILOT_PUBLIC_REPORT), { recursive: true });
   writeFileSync(SEO_AUTOPILOT_REPORT, JSON.stringify(report, null, 2), "utf8");
-  writeFileSync(SEO_AUTOPILOT_MARKDOWN, buildMarkdown(report), "utf8");
+  writeFileSync(SEO_AUTOPILOT_MARKDOWN, buildMarkdown(report) + buildIndexationMarkdown(report), "utf8");
   const publicReport = { generated_at: report.generated_at, pages_checked: report.pages_checked, indexable_pages_checked: report.indexable_pages_checked, noindex_pages_skipped: report.noindex_pages_skipped, average_score: report.average_score, score_scope: report.score_scope, ranking_measurement: report.ranking_measurement, opportunities_count: report.opportunities.length, weak_pages: report.weak_pages.slice(0, 10), top_opportunities: report.opportunities.slice(0, 20), auto_fix: report.auto_fix, opportunity_expansion: report.opportunity_expansion, content_quality: report.content_quality, cannibalization: report.cannibalization, intent_differentiation: report.intent_differentiation, angle_differentiation: report.angle_differentiation, internal_link_equity: report.internal_link_equity, cluster_conversion_bridge: report.cluster_conversion_bridge, editorial_cluster_rescue: report.editorial_cluster_rescue, conversion_intelligence: report.conversion_intelligence, cro_experiment: report.cro_experiment, lead_friction: report.lead_friction, lead_intent_routing: report.lead_intent_routing, lead_urgency_feedback: report.lead_urgency_feedback, intent_conversion_monitor: report.intent_conversion_monitor, search_intelligence: report.search_intelligence, google_feedback_loop: report.google_feedback_loop, google_api_health: report.google_api_health, connectors: report.api_connectors, compliance: report.compliance };
   publicReport.google_collection = { status: googleSeoCollectionStatus(report) };
   writeFileSync(SEO_AUTOPILOT_PUBLIC_REPORT, JSON.stringify(publicReport, null, 2), "utf8");

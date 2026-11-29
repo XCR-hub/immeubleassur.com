@@ -18,6 +18,7 @@ import { checkTurnstileLoading } from './turnstile-load-browser-check.js';
 import { checkReadinessMessages } from './readiness-message-browser-check.js';
 import { checkQuoteReadingOverlays } from './quote-reading-overlay-browser-check.js';
 import { checkQuoteCoproprieteRoles } from './quote-copropriete-role-browser-check.js';
+import { checkAdminIndexationRecovery } from './admin-indexation-recovery-browser-check.js';
 
 // Delay the application until after first paint: this reproduces the cold-load
 // race that previously inserted a second quote selector into the viewport.
@@ -480,6 +481,8 @@ try {
   console.log(`Quote header navigation checks passed: ${quoteHeaderRows.length} checks.`);
   const quoteCoproprieteRoleRows = await checkQuoteCoproprieteRoles(browser, origin, turnstileFixture, turnstileTestKey);
   console.log(`Quote copropriete role checks passed: ${quoteCoproprieteRoleRows.length} checks.`);
+  const adminIndexationRecoveryRows = await checkAdminIndexationRecovery(browser, origin);
+  console.log(`Admin indexation recovery checks passed: ${adminIndexationRecoveryRows.length} checks.`);
   const quoteReadingOverlayRows = await checkQuoteReadingOverlays(browser, origin);
   console.log(`Quote reading overlay checks passed: ${quoteReadingOverlayRows.length} checks.`);
   const turnstileLoadingRows = await checkTurnstileLoading(browser, origin, turnstileFixture, turnstileTestKey);
@@ -750,7 +753,7 @@ try {
   const quoteReceiptUpdateRows = await checkQuoteReceiptUpdates(browser, origin, turnstileFixture, turnstileTestKey);
   const quoteFormNavigationRows = await checkQuoteFormNavigation(browser, origin);
   const quoteContactHandoffRows = await checkQuoteContactHandoff(browser, origin, turnstileFixture, turnstileTestKey);
-  const report = { generated_at: new Date().toISOString(), success: true, viewport: { width: 390, height: 844 }, script_delay_ms: 1500, cpu_slowdown: 4, rows, navigationRows, quoteHeaderRows, quoteCoproprieteRoleRows, quoteReadingOverlayRows, turnstileLoadingRows, readinessMessageRows, quoteJourneys, leadSubmissionRows, mobileReadingRows, serviceDiagnosticRows, quoteDiagnosticRows, quoteLandingRows, quoteReceiptUpdateRows, quoteFormNavigationRows, quoteContactHandoffRows };
+  const report = { generated_at: new Date().toISOString(), success: true, viewport: { width: 390, height: 844 }, script_delay_ms: 1500, cpu_slowdown: 4, rows, navigationRows, quoteHeaderRows, quoteCoproprieteRoleRows, adminIndexationRecoveryRows, quoteReadingOverlayRows, turnstileLoadingRows, readinessMessageRows, quoteJourneys, leadSubmissionRows, mobileReadingRows, serviceDiagnosticRows, quoteDiagnosticRows, quoteLandingRows, quoteReceiptUpdateRows, quoteFormNavigationRows, quoteContactHandoffRows };
   const target = resolve(process.env.LOCAL_PAGE_STABILITY_REPORT || 'reports/page-stability-browser-report.json');
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, JSON.stringify(report, null, 2) + '\n');

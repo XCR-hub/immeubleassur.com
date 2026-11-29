@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { insurerGuides } from '../content/insurer-guides.js';
 import { selectUrlInspectionTargets } from './google-inspection-targets.js';
 import { GOOGLE_SEO_INTERVAL_MINUTES } from './runtime-seo-reports.js';
-import { connectorReportVersionMatches, URL_INSPECTION_STRATEGY, TURNSTILE_BROWSER_SCENARIO_VERSION } from './live-connector-report-versions.js';
+import { connectorReportVersionMatches, URL_INSPECTION_STRATEGY, URL_INSPECTION_REPORT_VERSION, TURNSTILE_BROWSER_SCENARIO_VERSION } from './live-connector-report-versions.js';
 
 const site = 'https://immeubleassur.com';
 const cycleMs = GOOGLE_SEO_INTERVAL_MINUTES * 60000;
@@ -47,7 +47,8 @@ test('the budget stays bounded for invalid or extreme configuration and pinned-o
 
 test('deployment refreshes earlier Google and browser reports once without discarding current empty Google data', () => {
   assert.equal(connectorReportVersionMatches('seo-autopilot-report.json', { gsc: { configured: true, rows_imported: 0, url_inspections: { checked: 8 } } }), false);
-  assert.equal(connectorReportVersionMatches('seo-autopilot-report.json', { gsc: { configured: true, rows_imported: 0, url_inspections: { selection_strategy: URL_INSPECTION_STRATEGY } } }), true);
+  assert.equal(connectorReportVersionMatches('seo-autopilot-report.json', { gsc: { configured: true, rows_imported: 0, url_inspections: { selection_strategy: URL_INSPECTION_STRATEGY } } }), false);
+  assert.equal(connectorReportVersionMatches('seo-autopilot-report.json', { gsc: { configured: true, rows_imported: 0, url_inspections: { selection_strategy: URL_INSPECTION_STRATEGY, report_version: URL_INSPECTION_REPORT_VERSION } } }), true);
   assert.equal(connectorReportVersionMatches('local-turnstile-browser-smoke-report.json', { status: 'failed' }), false);
   assert.equal(connectorReportVersionMatches('local-turnstile-browser-smoke-report.json', { scenario_version: TURNSTILE_BROWSER_SCENARIO_VERSION }), true);
   assert.equal(connectorReportVersionMatches('local-lighthouse-report.json', {}), true);
