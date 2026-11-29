@@ -17,6 +17,7 @@ import { checkQuoteHeaderNavigation } from './quote-header-browser-check.js';
 import { checkTurnstileLoading } from './turnstile-load-browser-check.js';
 import { checkReadinessMessages } from './readiness-message-browser-check.js';
 import { checkQuoteReadingOverlays } from './quote-reading-overlay-browser-check.js';
+import { checkQuoteCoproprieteRoles } from './quote-copropriete-role-browser-check.js';
 
 // Delay the application until after first paint: this reproduces the cold-load
 // race that previously inserted a second quote selector into the viewport.
@@ -477,6 +478,8 @@ try {
   await navigationPage.close();
   const quoteHeaderRows = await checkQuoteHeaderNavigation(browser, origin, turnstileFixture, turnstileTestKey);
   console.log(`Quote header navigation checks passed: ${quoteHeaderRows.length} checks.`);
+  const quoteCoproprieteRoleRows = await checkQuoteCoproprieteRoles(browser, origin, turnstileFixture, turnstileTestKey);
+  console.log(`Quote copropriete role checks passed: ${quoteCoproprieteRoleRows.length} checks.`);
   const quoteReadingOverlayRows = await checkQuoteReadingOverlays(browser, origin);
   console.log(`Quote reading overlay checks passed: ${quoteReadingOverlayRows.length} checks.`);
   const turnstileLoadingRows = await checkTurnstileLoading(browser, origin, turnstileFixture, turnstileTestKey);
@@ -515,6 +518,10 @@ try {
     { from: '/assurance-immeuble-syndic-professionnel', entry: 'hero', width: 320, intent: 'copropriete', profile: 'syndic-professionnel', need: 'copropriete', property: 'copropriete', label: 'Copropriete' },
     { from: '/assurance-immeuble-syndic-professionnel', entry: 'sticky', width: 320, testDetailedForm: true, intent: 'copropriete', profile: 'syndic-professionnel', need: 'copropriete', property: 'copropriete', label: 'Copropriete' },
     { from: '/assurance-immeuble-syndic-professionnel', entry: 'hero', desktop: true, intent: 'copropriete', changeTo: 'sci', changeProfile: 'sci', changeProperty: 'immeuble-locatif', profile: 'sci', need: 'multirisque-immeuble', property: 'immeuble-locatif', label: 'SCI' },
+    { from: '/assurance-immeuble-syndic-benevole', desktop: true, intent: 'copropriete', profile: 'syndic-benevole', need: 'copropriete', property: 'copropriete', label: 'Copropriete' },
+    { from: '/assurance-immeuble-syndic-benevole', entry: 'hero', width: 320, testDetailedForm: true, intent: 'copropriete', profile: 'syndic-benevole', need: 'copropriete', property: 'copropriete', label: 'Copropriete' },
+    { from: '/assurance-parties-communes', desktop: true, intent: 'copropriete', profile: 'conseil-syndical', need: 'copropriete', property: 'copropriete', label: 'Copropriete' },
+    { from: '/assurance-parties-communes', entry: 'sticky', width: 320, testDetailedForm: true, intent: 'copropriete', profile: 'conseil-syndical', need: 'copropriete', property: 'copropriete', label: 'Copropriete' },
     { from: '/assurance-immeuble-obligatoire', desktop: true, intent: 'copropriete', profile: 'syndic-professionnel', need: 'copropriete', property: 'copropriete', label: 'Copropriete' },
     { from: '/assurance-immeuble-obligatoire', entry: 'hero', width: 320, intent: 'copropriete', profile: 'syndic-professionnel', need: 'copropriete', property: 'copropriete', label: 'Copropriete' },
     { from: '/assurance-immeuble-obligatoire', entry: 'sticky', width: 320, testDetailedForm: true, intent: 'copropriete', profile: 'syndic-professionnel', need: 'copropriete', property: 'copropriete', label: 'Copropriete' },
@@ -698,16 +705,25 @@ try {
     if (journey.from !== '/devis-assurance-immeuble') {
       assert.equal(await page.$eval('#lead-form [name="profile"]', field => field.value), journey.detailedProfile ?? journey.profile, journey.from);
       assert.equal(await page.$eval('#lead-form [name="need"]', field => field.value), journey.need, journey.from);
-      if (journey.intent === 'immeuble-vacant') {
+      if (journey.intent === 'immeuble-vacant' || ['/assurance-immeuble-syndic-benevole', '/assurance-parties-communes'].includes(journey.from)) {
         assert.equal(await page.$eval('#lead-form [name="property_type"]', field => field.value), journey.property, 'The detailed form also retains the selected building type');
       }
     }
     await page.$eval(callback, element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await page.type(callback + ' [name="contact"]', 'quote-fixture@example.invalid');
-    await page.click(callback + ' [name="consent"]');
+    const focusCallback = async selector => {
+      await page.focus(selector);
+      assert.equal(await page.$eval(selector, field => document.activeElement === field), true, 'The journey keyboard action targets the intended control');
+    };
+    await focusCallback(callback + ' [name="contact"]');
+    await page.keyboard.type('quote-fixture@example.invalid');
+    assert.equal(await page.$eval(callback + ' [name="contact"]', field => field.value), 'quote-fixture@example.invalid');
+    await focusCallback(callback + ' [name="consent"]');
+    await page.keyboard.press('Space');
+    assert.equal(await page.$eval(callback + ' [name="consent"]', field => field.checked), true);
     await page.waitForFunction(() => window.__localTurnstileFixture?.rendered > 0);
     await page.evaluate(() => window.__localTurnstileFixture.release());
-    await page.click(callback + ' button[type="submit"]');
+    await focusCallback(callback + ' button[type="submit"]');
+    await page.keyboard.press('Enter');
     await page.waitForFunction(selector => document.querySelector(selector + ' [data-instant-callback-status]').textContent.includes('LOCAL-JOURNEY-FIXTURE'), {}, callback);
     assert.equal(callbacks.length, 1);
     const payload = callbacks[0];
@@ -734,7 +750,7 @@ try {
   const quoteReceiptUpdateRows = await checkQuoteReceiptUpdates(browser, origin, turnstileFixture, turnstileTestKey);
   const quoteFormNavigationRows = await checkQuoteFormNavigation(browser, origin);
   const quoteContactHandoffRows = await checkQuoteContactHandoff(browser, origin, turnstileFixture, turnstileTestKey);
-  const report = { generated_at: new Date().toISOString(), success: true, viewport: { width: 390, height: 844 }, script_delay_ms: 1500, cpu_slowdown: 4, rows, navigationRows, quoteHeaderRows, quoteReadingOverlayRows, turnstileLoadingRows, readinessMessageRows, quoteJourneys, leadSubmissionRows, mobileReadingRows, serviceDiagnosticRows, quoteDiagnosticRows, quoteLandingRows, quoteReceiptUpdateRows, quoteFormNavigationRows, quoteContactHandoffRows };
+  const report = { generated_at: new Date().toISOString(), success: true, viewport: { width: 390, height: 844 }, script_delay_ms: 1500, cpu_slowdown: 4, rows, navigationRows, quoteHeaderRows, quoteCoproprieteRoleRows, quoteReadingOverlayRows, turnstileLoadingRows, readinessMessageRows, quoteJourneys, leadSubmissionRows, mobileReadingRows, serviceDiagnosticRows, quoteDiagnosticRows, quoteLandingRows, quoteReceiptUpdateRows, quoteFormNavigationRows, quoteContactHandoffRows };
   const target = resolve(process.env.LOCAL_PAGE_STABILITY_REPORT || 'reports/page-stability-browser-report.json');
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, JSON.stringify(report, null, 2) + '\n');

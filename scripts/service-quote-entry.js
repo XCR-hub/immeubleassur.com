@@ -23,6 +23,8 @@ const subjects = {
   "multirisque-immeuble": "Multirisque immeuble",
   "assurance-copropriete": "Votre copropriété",
   "assurance-immeuble-syndic-professionnel": "Vos copropriétés",
+  "assurance-immeuble-syndic-benevole": "Votre copropriété en syndic bénévole",
+  "assurance-parties-communes": "Les parties communes de votre copropriété",
   "assurance-immeuble-obligatoire": "Votre copropriété",
   "assurance-immeuble-de-rapport": "Votre immeuble de rapport",
   "assurance-sci": "Votre SCI",
@@ -39,6 +41,8 @@ const subjects = {
 
 const simpleQuoteIntents = {
   "assurance-immeuble-syndic-professionnel": "copropriete",
+  "assurance-immeuble-syndic-benevole": "copropriete",
+  "assurance-parties-communes": "copropriete",
   "assurance-immeuble-obligatoire": "copropriete",
   "assurance-immeuble-de-rapport": "immeuble"
 };
@@ -78,7 +82,7 @@ export function improveServiceQuoteEntry(html, slug) {
   if (defaultIntent) {
     next = next.replace(/<form\b[^>]*id="lead-form"[^>]*>/, tag => tag.replace(/\s+data-(?:simple-form|default-intent)(?:="[^"]*")?/g, '').replace('<form', `<form data-simple-form data-default-intent="${defaultIntent}"`));
   }
-  if (["assurance-immeuble-obligatoire", "assurance-immeuble-de-rapport"].includes(slug)) {
+  if (["assurance-immeuble-obligatoire", "assurance-immeuble-de-rapport", "assurance-immeuble-syndic-benevole", "assurance-parties-communes"].includes(slug)) {
     const legacy = slug === "assurance-immeuble-de-rapport" ? "bailleur" : defaultIntent;
     for (const path of ["/devis-assurance-immeuble", `/devis-assurance-immeuble?intent=${defaultIntent}`, `/devis-assurance-immeuble?intent=${legacy}`]) {
       next = next.replaceAll(`href="${path}"`, `href="${href}"`);

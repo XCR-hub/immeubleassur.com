@@ -5,6 +5,8 @@ const scenarios = [
   ['copropriete', 'syndic-professionnel', 'copropriete', 'copropriete'],
   ['copropriete', 'syndic-professionnel', 'copropriete', 'copropriete', null, '/assurance-immeuble-syndic-professionnel'],
   ['copropriete', 'syndic-professionnel', 'copropriete', 'copropriete', null, '/assurance-immeuble-obligatoire'],
+  ['copropriete', 'syndic-benevole', 'copropriete', 'copropriete', null, '/assurance-immeuble-syndic-benevole'],
+  ['copropriete', 'conseil-syndical', 'copropriete', 'copropriete', null, '/assurance-parties-communes'],
   ['immeuble', 'bailleur', 'multirisque-immeuble', 'immeuble-locatif'],
   ['immeuble', 'bailleur', 'multirisque-immeuble', 'immeuble-locatif', null, '/assurance-immeuble-de-rapport'],
   ['cno', 'bailleur', 'cno', 'lot-copropriete'],

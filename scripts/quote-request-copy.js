@@ -1,11 +1,37 @@
 const quotePages = new Set(['devis-assurance-immeuble', 'devis-pno-cno', 'devis-assurance-immeuble-en-ligne']);
 
+function addCoproprieteFormChoices(html) {
+  const fields = {
+    profile: [['syndic-professionnel', 'Syndic professionnel'], ['syndic-benevole', 'Syndic bénévole'], ['conseil-syndical', 'Conseil syndical']],
+    need: [['copropriete', 'Assurance copropriété']],
+    property_type: [['copropriete', 'Copropriété']]
+  };
+  return html.replace(/<form\b[^>]*id="lead-form"[^>]*>[\s\S]*?<\/form>/, form => {
+    for (const [field, choices] of Object.entries(fields)) {
+      form = form.replace(new RegExp(`<select\\b[^>]*name="${field}"[^>]*>[\\s\\S]*?<\\/select>`), select => {
+        for (const [value, label] of choices) if (!select.includes(`value="${value}"`)) select = select.replace('</select>', `<option value="${value}">${label}</option></select>`);
+        return select;
+      });
+    }
+    return form;
+  });
+}
+
+function addCoproprieteRoleChoices(block) {
+  for (const [value, label] of [['syndic-benevole', 'Syndic bénévole'], ['conseil-syndical', 'Conseil syndical']]) {
+    if (!block.includes(`data-step="profile" data-value="${value}"`)) {
+      block = block.replace(/(<fieldset class="diagnostic-step">\s*<legend>Profil<\/legend>[\s\S]*?)(\s*<\/fieldset>)/, `$1\n        <button class="diagnostic-choice" type="button" data-diagnostic-option data-step="profile" data-value="${value}">${label}</button>$2`);
+    }
+  }
+  return block.replace(/(data-step="profile" data-value="syndic-professionnel">)[\s\S]*?(<\/button>)/, '$1Syndic professionnel$2');
+}
+
 export function improveQuoteRequestCopy(html, slug) {
   if (!quotePages.has(slug)) return html;
-  return html
+  return addCoproprieteFormChoices(html)
     .replace(/<form\b[^>]*data-instant-callback-source="quote-inline-callback"[^>]*>[\s\S]*?<\/form>/, form => form
       .replace(/(<button\b[^>]*type="submit"[^>]*>)[\s\S]*?(<\/button>)/, '$1Envoyer ma demande$2'))
-    .replace(/<!-- ux-diagnostic:start -->[\s\S]*?<!-- ux-diagnostic:end -->/, block => block
+    .replace(/<!-- ux-diagnostic:start -->[\s\S]*?<!-- ux-diagnostic:end -->/, block => addCoproprieteRoleChoices(block)
       .replace(/(<h2 id="diagnostic-title">)[\s\S]*?(<\/h2>)/, '$1Préciser votre besoin, si vous le souhaitez$2')
       .replace(/(<p class="large-copy">)[\s\S]*?(<\/p>)/, '$1Choisissez votre profil, le bien et votre priorité pour préparer le formulaire complet. Aucune demande n’est envoyée à cette étape.$2')
       .replace(/(<a\b[^>]*class="[^"]*\bdiagnostic-cta\b[^"]*"[^>]*>)[\s\S]*?(<\/a>)/, '$1Continuer vers le formulaire complet$2'))

@@ -155,7 +155,7 @@ function bindLeadReceiptReset(formElement) {
       const profile = fields.profile.value;
       formElement.dataset.intent = need !== "multirisque-immeuble" ? need === "dommages-ouvrage" ? "travaux" : need
         : profile === "sci" ? "sci"
-        : ["syndic-professionnel", "conseil-syndical"].includes(profile) ? "copropriete"
+        : ["syndic-professionnel", "syndic-benevole", "conseil-syndical"].includes(profile) ? "copropriete"
         : ({ parking: "garages", "immeuble-vacant": "immeuble-vacant", commerce: "local-commercial", "local-commercial": "local-commercial", mixte: "local-commercial", "lot-copropriete": "pno-cno", "logement-loue": "pno", "logement-vacant": "pno", copropriete: "copropriete" })[fields.property_type.value] || "immeuble";
     }
     resetLeadReceipt(formElement);
@@ -307,6 +307,13 @@ function normalizeLeadIntent(value) {
 function queryLeadIntent() {
   const params = new URLSearchParams(window.location.search);
   return normalizeLeadIntent(params.get("intent") || params.get("need") || form?.dataset.defaultIntent || "");
+}
+
+function coproprieteProfile() {
+  return {
+    "/assurance-immeuble-syndic-benevole": "syndic-benevole",
+    "/assurance-parties-communes": "conseil-syndical"
+  }[(querySourcePath() || location.pathname).split("?")[0]] || "syndic-professionnel";
 }
 
 function currentLeadIntent() {
@@ -1130,7 +1137,7 @@ function applyIntentPrefill() {
     "immeuble-vacant": "bailleur",
     sci: "sci",
     garages: "bailleur",
-    copropriete: "syndic-professionnel",
+    copropriete: coproprieteProfile(),
     travaux: "syndic-professionnel",
     cno: "bailleur",
     pno: "bailleur",
@@ -1201,7 +1208,7 @@ function diagnosticRoute(state) {
   const property = state.property || "lot-copropriete";
   const urgency = state.urgency || "echeance";
   key = "immeuble";
-  if (["syndic-professionnel", "conseil-syndical"].includes(profile)) key = "copropriete";
+  if (["syndic-professionnel", "syndic-benevole", "conseil-syndical"].includes(profile)) key = "copropriete";
   else if (profile === "sci") key = "sci";
   else if (property === "lot-copropriete") key = "cno";
   else if (property === "logement-vacant") key = "pno";
@@ -1568,7 +1575,7 @@ function quoteFastTrackRows() {
       proof: "Pieces cles: nombre de lots, contrat actuel, sinistres 36 mois.",
       href: "/devis-assurance-immeuble?intent=copropriete",
       need: "copropriete",
-      profile: "syndic-professionnel",
+      profile: coproprieteProfile(),
       property_type: "copropriete"
     },
     sci: {
