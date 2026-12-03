@@ -46,3 +46,17 @@ if (fullForm && callbackForm) {
     }
   }, { capture: true });
 }
+
+const modes = callbackForm?.querySelectorAll('[data-contact-mode]');
+modes?.forEach(button => button.addEventListener('click', () => {
+  const field = callbackForm.elements.contact;
+  if (!field) return;
+  const mode = button.dataset.contactMode;
+  field.inputMode = field.autocomplete = mode;
+  field.placeholder = mode === 'email' ? 'vous@exemple.fr' : '06 12 34 56 78';
+  modes.forEach(choice => {
+    choice.setAttribute('aria-pressed', String(choice === button));
+    choice.classList.toggle('is-active', choice === button);
+  });
+  field.focus({ preventScroll: true });
+}));

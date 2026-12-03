@@ -1,5 +1,13 @@
 const quotePages = new Set(['devis-assurance-immeuble', 'devis-pno-cno', 'devis-assurance-immeuble-en-ligne']);
 
+function addContactInputModes(form) {
+  const clean = form.replace(/<!-- quote-contact-modes:start -->[\s\S]*?<!-- quote-contact-modes:end -->/g, '');
+  const label = /<label\b[^>]*>[^<]*<input\b[^>]*name="contact"[^>]*>\s*<\/label>/;
+  if (!label.test(clean)) throw new Error('The quote contact input is missing');
+  const modes = '<!-- quote-contact-modes:start --><div role="group" aria-label="Clavier de saisie" style="display:flex;gap:8px" data-contact-modes><button type="button" class="diagnostic-choice is-active" data-contact-mode="tel" aria-pressed="true">Téléphone</button><button type="button" class="diagnostic-choice" data-contact-mode="email" aria-pressed="false">Email</button></div><!-- quote-contact-modes:end -->';
+  return clean.replace(label, value => modes + value.replace(/inputmode="[^"]*"/, 'inputmode="tel"'));
+}
+
 function addCoproprieteFormChoices(html) {
   const fields = {
     profile: [['syndic-professionnel', 'Syndic professionnel'], ['syndic-benevole', 'Syndic bénévole'], ['conseil-syndical', 'Conseil syndical']],
@@ -29,7 +37,7 @@ function addCoproprieteRoleChoices(block) {
 export function improveQuoteRequestCopy(html, slug) {
   if (!quotePages.has(slug)) return html;
   return addCoproprieteFormChoices(html)
-    .replace(/<form\b[^>]*data-instant-callback-source="quote-inline-callback"[^>]*>[\s\S]*?<\/form>/, form => form
+    .replace(/<form\b[^>]*data-instant-callback-source="quote-inline-callback"[^>]*>[\s\S]*?<\/form>/, form => addContactInputModes(form)
       .replace(/(<button\b[^>]*type="submit"[^>]*>)[\s\S]*?(<\/button>)/, '$1Envoyer ma demande$2'))
     .replace(/<!-- ux-diagnostic:start -->[\s\S]*?<!-- ux-diagnostic:end -->/, block => addCoproprieteRoleChoices(block)
       .replace(/(<h2 id="diagnostic-title">)[\s\S]*?(<\/h2>)/, '$1Préciser votre besoin, si vous le souhaitez$2')
