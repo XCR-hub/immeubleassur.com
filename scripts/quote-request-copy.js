@@ -37,6 +37,12 @@ function addCoproprieteRoleChoices(block) {
 export function improveQuoteRequestCopy(html, slug) {
   if (!quotePages.has(slug)) return html;
   return addCoproprieteFormChoices(html)
+    .replace(/<section\b[^>]*class="[^"]*\bpage-hero\b[^"]*"[^>]*>/, tag => {
+      const style = tag.match(/\sstyle="([^"]*)"/);
+      const declarations = (style?.[1] || '').split(';').filter(value => value.trim() && !/^\s*padding-top\s*:/i.test(value));
+      const compact = ` style="${[...declarations, 'padding-top:24px'].join(';')}"`;
+      return style ? tag.replace(style[0], compact) : tag.replace('>', compact + '>');
+    })
     .replace(/<form\b[^>]*data-instant-callback-source="quote-inline-callback"[^>]*>[\s\S]*?<\/form>/, form => addContactInputModes(form)
       .replace(/(<button\b[^>]*type="submit"[^>]*>)[\s\S]*?(<\/button>)/, '$1Envoyer ma demande$2'))
     .replace(/<!-- ux-diagnostic:start -->[\s\S]*?<!-- ux-diagnostic:end -->/, block => addCoproprieteRoleChoices(block)
